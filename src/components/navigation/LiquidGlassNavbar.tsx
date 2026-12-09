@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { computeRefractionField } from '../LiquidGlass/physics';
 import { generateDisplacementMap, generateZoomDisplacementMap } from '../LiquidGlass/displacement';
 import { detectSvgBackdropSupport, getGlassFallbackStyle, LiquidGlassMagnifierSvgDefs } from '../LiquidGlass/svgFilters';
+import { LiquidGlassNavTabs } from './LiquidGlassNavTabs';
 
 interface LiquidGlassNavbarProps {
   onMenuClick?: () => void;
@@ -167,19 +168,7 @@ export const LiquidGlassNavbar: React.FC<LiquidGlassNavbarProps> = ({ onMenuClic
         </span>
 
         {/* Nav tabs */}
-        <nav style={{ position: 'relative', display: 'flex', gap: 4 }}>
-          {navItems.map(item => (
-            <button key={item} onClick={() => setActiveTab(item)} style={{
-              background:    activeTab === item ? 'rgba(255,255,255,0.15)' : 'transparent',
-              border:        'none', borderRadius: 9999,
-              color:         activeTab === item ? '#fff' : 'rgba(255,255,255,0.55)',
-              cursor:        'pointer', fontSize: '0.75rem', fontWeight: 700,
-              letterSpacing: '0.08em', padding: '6px 14px', transition: 'all 0.2s ease',
-            }}>
-              {item}
-            </button>
-          ))}
-        </nav>
+        <LiquidGlassNavTabs items={navItems} value={activeTab} onChange={setActiveTab} />
 
         {/* Hamburger */}
         <button onClick={onMenuClick} aria-label="Open menu" style={{

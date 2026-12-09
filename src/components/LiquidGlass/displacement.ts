@@ -345,6 +345,7 @@ export function generateZoomDisplacementMap(opts: ZoomMapOptions): DisplacementM
   const cx = width / 2;
   const cy = height / 2;
   const radius = Math.min(cx, cy);
+  const clampedR = Math.min(br, radius);
 
   const zoomFactor = Math.max(1.0, zoom);
   // Max displacement of f(r) = r * (1 - 1/Z) * (1 - r^2/R^2) occurs at r = R / sqrt(3)
@@ -355,7 +356,7 @@ export function generateZoomDisplacementMap(opts: ZoomMapOptions): DisplacementM
   const maxZoomShiftPx = canvasLike
     ? radius * (1 - cropFactor + cropFactor * refraction)
     : 0.385 * radius * (1.0 - 1.0 / zoomFactor);
-  const cacheKey = `zoom_${width}x${height}_z${zoom.toFixed(2)}_r${br}`;
+  const cacheKey = `zoom_${width}x${height}_z${zoom.toFixed(2)}_r${Math.round(br)}`;
 
   if (typeof document === 'undefined') {
     return {
@@ -376,22 +377,44 @@ export function generateZoomDisplacementMap(opts: ZoomMapOptions): DisplacementM
   const imageData = ctx.createImageData(width, height);
   const data = imageData.data;
 
+  const coreHalfW = Math.max(0, cx - clampedR);
+  const coreHalfH = Math.max(0, cy - clampedR);
+  const EPS = 0.5;
+
+  function roundedBoxSdf(qx: number, qy: number): number {
+    const dxi = Math.abs(qx) - coreHalfW;
+    const dyi = Math.abs(qy) - coreHalfH;
+    return Math.sqrt(Math.max(dxi, 0) ** 2 + Math.max(dyi, 0) ** 2)
+      + Math.min(Math.max(dxi, dyi), 0)
+      - clampedR;
+  }
+
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const idx = (y * width + x) * 4;
       const relX = x - cx;
       const relY = y - cy;
 
-      // Smooth normalized elliptical/capsule radius: 0 at center, 1 at rim
-      const normRadius = Math.hypot(relX / cx, relY / cy);
+      const sdist = roundedBoxSdf(relX, relY);
 
-      if (normRadius >= 1.0) {
+      if (sdist >= 0) {
         data[idx]     = 128;
         data[idx + 1] = 128;
         data[idx + 2] = 128;
         data[idx + 3] = 255;
         continue;
       }
+
+      const normRadius = Math.max(0, Math.min(1, 1.0 + sdist / radius));
+
+      const gx = roundedBoxSdf(relX + EPS, relY) - roundedBoxSdf(relX - EPS, relY);
+      const gy = roundedBoxSdf(relX, relY + EPS) - roundedBoxSdf(relX, relY - EPS);
+      const glen = Math.sqrt(gx * gx + gy * gy) || 1;
+      const nx = gx / glen;
+      const ny = gy / glen;
+
+      const effX = nx * normRadius * radius;
+      const effY = ny * normRadius * radius;
 
       let dispX: number;
       let dispY: number;
@@ -403,12 +426,12 @@ export function generateZoomDisplacementMap(opts: ZoomMapOptions): DisplacementM
           : 0;
         const edgeDisplacement = Math.pow(edgeT, 2.5) * refraction;
         const sampleScale = cropFactor * (1.0 - edgeDisplacement);
-        dispX = relX * (sampleScale - 1.0);
-        dispY = relY * (sampleScale - 1.0);
+        dispX = effX * (sampleScale - 1.0);
+        dispY = effY * (sampleScale - 1.0);
       } else {
         const factor = (1.0 / zoomFactor - 1.0) * (1.0 - normRadius * normRadius);
-        dispX = relX * factor;
-        dispY = relY * factor;
+        dispX = effX * factor;
+        dispY = effY * factor;
       }
 
       const maxDenom = maxZoomShiftPx || 1;
@@ -429,7 +452,7 @@ export function generateZoomDisplacementMap(opts: ZoomMapOptions): DisplacementM
     maximumDisplacement: maxZoomShiftPx,
     width,
     height,
-    cacheKey: `zoom_${width}x${height}_z${zoom.toFixed(2)}`,
+    cacheKey,
   };
 }
 

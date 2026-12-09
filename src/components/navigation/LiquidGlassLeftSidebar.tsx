@@ -17,6 +17,7 @@ import { useLiquidGlassMaps } from '../LiquidGlass/core/useLiquidGlassMaps';
 import { useDraggable } from '../LiquidGlass/core/useDraggable';
 import { LiquidGlassSurface } from '../LiquidGlass/core/LiquidGlassSurface';
 import { GlassTintControls, tintFromHueIntensity } from './GlassTintControls';
+import { LiquidGlassSidebarItems } from './LiquidGlassSidebarItems';
 
 // ── Tipos ─────────────────────────────────────────────────────────────────────
 
@@ -72,6 +73,8 @@ export interface LiquidGlassLeftSidebarProps {
 export const LiquidGlassLeftSidebar: React.FC<LiquidGlassLeftSidebarProps> = ({
   items = defaultItems,
 }) => {
+  const initialActive = Math.max(0, items.findIndex((item) => item.active));
+  const [activeIndex, setActiveIndex] = useState(initialActive);
   const [hovered, setHovered] = useState(false);
   const [tintHue,       setTintHue]       = useState(220);   // azul por defecto
   const [tintIntensity, setTintIntensity] = useState(45);    // 45% intensidad
@@ -152,48 +155,20 @@ export const LiquidGlassLeftSidebar: React.FC<LiquidGlassLeftSidebarProps> = ({
         display:         'flex',
         flexDirection:   'column',
         justifyContent:  'center',
-        gap:             4,
         padding:         '20px 0',
         width:           EXPANDED_W,
       }}>
-        {items.map((item, idx) => (
-          <button
-            key={idx}
-            onClick={item.onClick}
-            title={item.label}
-            style={{
-              display:      'flex',
-              alignItems:   'center',
-              gap:          14,
-              background:   item.active ? 'rgba(255,255,255,0.12)' : 'transparent',
-              border:       'none',
-              borderRadius: 14,
-              color:        item.active ? '#fff' : 'rgba(255,255,255,0.6)',
-              cursor:       'pointer',
-              fontSize:     '0.82rem',
-              fontWeight:   700,
-              letterSpacing:'0.06em',
-              padding:      '10px 18px',
-              textAlign:    'left',
-              width:        '100%',
-              flexShrink:   0,
-              transition:   'background 0.2s ease, color 0.2s ease',
-              whiteSpace:   'nowrap',
-            }}
-          >
-            <span style={{ opacity: 0.85, flexShrink: 0, display: 'flex' }}>
-              {item.icon}
-            </span>
-            <span style={{
-              opacity:       hovered ? 1 : 0,
-              transform:     hovered ? 'translateX(0)' : 'translateX(-8px)',
-              transition:    'opacity 0.25s ease, transform 0.25s ease',
-              pointerEvents: 'none',
-            }}>
-              {item.label}
-            </span>
-          </button>
-        ))}
+        <LiquidGlassSidebarItems
+          items={items}
+          activeIndex={activeIndex}
+          onSelect={(idx) => {
+            setActiveIndex(idx);
+            items[idx]?.onClick?.();
+          }}
+          expanded={hovered}
+          collapsedWidth={COLLAPSED_W}
+          expandedWidth={EXPANDED_W}
+        />
       </div>
     </LiquidGlassSurface>
     <GlassTintControls

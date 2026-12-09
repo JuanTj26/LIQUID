@@ -77,19 +77,23 @@ export const LiquidGlassSection: React.FC<{
   showRightSidebar?: boolean;
   showLeftSidebar?: boolean;
   showMagnifyingGlass?: boolean;
+  showTabBar?: boolean;
   onToggleNavbar?: () => void;
   onToggleRightSidebar?: () => void;
   onToggleLeftSidebar?: () => void;
   onToggleMagnifyingGlass?: () => void;
+  onToggleTabBar?: () => void;
 }> = ({ 
   showNavbar = false,
   showRightSidebar = false,
   showLeftSidebar = false,
   showMagnifyingGlass = false,
+  showTabBar = false,
   onToggleNavbar,
   onToggleRightSidebar,
   onToggleLeftSidebar,
   onToggleMagnifyingGlass,
+  onToggleTabBar,
 }) => {
   const [specularOpacity, setSpecularOpacity] = useState(0.85);
   const [lensWidth, setLensWidth] = useState(280);
@@ -255,6 +259,15 @@ export const LiquidGlassSection: React.FC<{
                     checked={showMagnifyingGlass}
                     onChange={onToggleMagnifyingGlass}
                     color="#f59e0b"
+                  />
+                )}
+                {onToggleTabBar && (
+                  <ToggleButton 
+                    label="TAB BAR"
+                    sublabel="Floating bottom dock"
+                    checked={showTabBar}
+                    onChange={onToggleTabBar}
+                    color="#06b6d4"
                   />
                 )}
               </div>
