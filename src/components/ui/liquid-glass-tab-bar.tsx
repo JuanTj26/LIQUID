@@ -1,11 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback, useId, useMemo } from "react";
 import { createPortal } from "react-dom";
-import { computeRefractionField } from "@/components/LiquidGlass/physics";
-import {
-  generateDisplacementMap,
-  generateZoomDisplacementMap,
-  generateSpecularMap,
-} from "@/components/LiquidGlass/displacement";
+import { generateZoomDisplacementMap } from "@/components/LiquidGlass/displacement";
 import { detectSvgBackdropSupport } from "@/components/LiquidGlass/svgFilters";
 
 export interface LiquidGlassTabItem {
@@ -100,20 +95,19 @@ export function LiquidGlassTabBar({
   );
 
   const barRef = useRef<HTMLDivElement>(null);
+  const barGlassRef = useRef<HTMLDivElement>(null);
   const baseLayerRef = useRef<HTMLDivElement>(null);
   const lensRef = useRef<HTMLDivElement>(null);
   const restFillRef = useRef<HTMLDivElement>(null);
   const glassShellRef = useRef<HTMLDivElement>(null);
   const glassRimOverlayRef = useRef<HTMLDivElement>(null);
-  const glintRef = useRef<HTMLDivElement>(null);
   const blueLayerRef = useRef<HTMLDivElement>(null);
 
   const svgFilterRef = useRef<SVGFilterElement>(null);
-  const zoomImgRef = useRef<SVGFEImageElement>(null);
-  const zoomDispRef = useRef<SVGFEDisplacementMapElement>(null);
   const rimImgRef = useRef<SVGFEImageElement>(null);
-  const rimDispRef = useRef<SVGFEDisplacementMapElement>(null);
-  const specImgRef = useRef<SVGFEImageElement>(null);
+  const rimDispRRef = useRef<SVGFEDisplacementMapElement>(null);
+  const rimDispGRef = useRef<SVGFEDisplacementMapElement>(null);
+  const rimDispBRef = useRef<SVGFEDisplacementMapElement>(null);
 
   const rawId = useId();
   const filterId = `lg-tab-bubble-${rawId.replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -124,16 +118,13 @@ export function LiquidGlassTabBar({
     setSupportsSvg(detectSvgBackdropSupport());
   }, []);
 
-  // Precompute Liquid Glass displacement + zoom + specular maps once per slot size
+  // Precompute pure Inward Distortion edge map (0 zoom at center 0..40%, smooth curve 40%..100%)
   const glassMaps = useMemo(() => {
     if (typeof document === "undefined") {
       return {
-        zoomMapUrl: "",
         rimMapUrl: "",
-        specMapUrl: "",
-        zoomScale: 1,
         rimScale: 1,
-        padPx: 48,
+        padPx: 56,
       };
     }
 
@@ -142,55 +133,21 @@ export function LiquidGlassTabBar({
     const mapH = Math.max(64, Math.round(bubbleBaseSize.height * mapScale));
     const mapBR = Math.min(mapW, mapH) / 2;
 
-    const zoomResult = generateZoomDisplacementMap({
+    const inwardResult = generateZoomDisplacementMap({
       width: mapW,
       height: mapH,
-      zoom: 1.24,
+      zoom: 1.0,
       borderRadius: mapBR,
-      sphericalCropFactor: 0.88,
-      sphericalRefraction: 0.16,
-    });
-
-    const refractionField = computeRefractionField({
-      surfaceType: "convex-squircle",
-      refractiveIndex: 1.46,
-      bezelWidth: 0.28,
-      thickness: 16,
-      numSamples: 127,
-    });
-
-    const rimResult = generateDisplacementMap({
-      width: mapW,
-      height: mapH,
-      borderRadius: mapBR,
-      refractionField,
-      bezelPixelWidth: (15 / Math.max(1, bubbleBaseSize.height)) * mapH,
-      distortion: 0.65,
-      surfaceType: "convex-squircle",
-      ior: 1.46,
-      thickness: 16,
-    });
-
-    const specMapUrl = generateSpecularMap({
-      width: mapW,
-      height: mapH,
-      borderRadius: mapBR,
-      opacity: 0.22,
-      lightAngle: 315,
-      saturation: 0,
-      enableFresnel: true,
+      sphericalCropFactor: 1.0,
+      sphericalRefraction: 0.55,
     });
 
     // Convert map pixels to CSS pixels (2x compensates channel 0.5 neutral center)
-    const zoomScale = Math.max(1, (2 * zoomResult.maximumDisplacement) / mapScale);
-    const rimScale = Math.max(1, (2 * rimResult.maximumDisplacement) / mapScale);
-    const padPx = Math.min(96, Math.max(36, Math.ceil((zoomScale + rimScale) * 0.55) + 12));
+    const rimScale = Math.max(1, (2 * inwardResult.maximumDisplacement) / mapScale);
+    const padPx = Math.min(130, Math.max(52, Math.ceil(rimScale * 1.16 * 0.55) + 18));
 
     return {
-      zoomMapUrl: zoomResult.dataUrl,
-      rimMapUrl: rimResult.dataUrl,
-      specMapUrl,
-      zoomScale,
+      rimMapUrl: inwardResult.dataUrl,
       rimScale,
       padPx,
     };
@@ -257,11 +214,11 @@ export function LiquidGlassTabBar({
   const applyDOM = useCallback((centerX: number, stretch: number, lift: number) => {
     const p = physicsRef.current;
     const lens = lensRef.current;
+    const barGlass = barGlassRef.current;
     const baseLayer = baseLayerRef.current;
     const restFill = restFillRef.current;
     const glassShell = glassShellRef.current;
     const glassRimOverlay = glassRimOverlayRef.current;
-    const glint = glintRef.current;
     const blueLayer = blueLayerRef.current;
 
     if (!p.slotWidth || !p.barWidth || !lens) return;
@@ -274,8 +231,8 @@ export function LiquidGlassTabBar({
     const restW = p.slotWidth;
     const restH = H - 8;
 
-    const liftedW = p.slotWidth + 20;
-    const liftedH = H + 14;
+    const liftedW = p.slotWidth + 32;
+    const liftedH = H + 24;
 
     const stretchAmount = Math.max(0, stretch);
     const stretchFactor = Math.max(visualLift, Math.min(1, stretchAmount * 1.1));
@@ -296,64 +253,53 @@ export function LiquidGlassTabBar({
     lens.style.transform = `translate3d(${bx.toFixed(2)}px, ${by.toFixed(2)}px, 0)`;
 
     if (restFill) {
-      restFill.style.opacity = `${Math.max(0, 1 - visualLift * 1.75).toFixed(3)}`;
+      restFill.style.opacity = `${Math.max(0, 1 - visualLift * 2.2).toFixed(3)}`;
     }
     if (glassShell) {
       glassShell.style.opacity = "1";
-      const shadowY = (2 + 16 * visualLift).toFixed(1);
-      const shadowBlur = (8 + 30 * visualLift).toFixed(1);
-      const shadowAlpha = (0.06 + 0.26 * visualLift).toFixed(3);
-      glassShell.style.boxShadow = [
-        `0 ${shadowY}px ${shadowBlur}px -4px rgba(0, 0, 0, ${shadowAlpha})`,
-        `0 2px 6px rgba(0, 0, 0, ${(0.04 + 0.08 * visualLift).toFixed(3)})`,
-        `0 0 0 0.75px rgba(255, 255, 255, ${(0.35 + 0.35 * visualLift).toFixed(3)})`,
-        `inset 0 1.5px 2px rgba(255, 255, 255, ${(0.55 + 0.43 * visualLift).toFixed(3)})`,
-        `inset 0 -1.5px 2.5px rgba(255, 255, 255, ${(0.35 + 0.50 * visualLift).toFixed(3)})`,
-        `inset 0 0 12px rgba(255, 255, 255, ${(0.06 + 0.16 * visualLift).toFixed(3)})`,
-      ].join(", ");
+      const shadowY = (2 + 14 * visualLift).toFixed(1);
+      const shadowBlur = (8 + 26 * visualLift).toFixed(1);
+      const shadowAlpha = (0.06 + 0.24 * visualLift).toFixed(3);
+      glassShell.style.boxShadow = visualLift > 0.02
+        ? [
+            `0 ${shadowY}px ${shadowBlur}px -4px rgba(0, 0, 0, ${shadowAlpha})`,
+            `inset 0 1.5px 2px rgba(255, 255, 255, ${(0.85 * visualLift).toFixed(3)})`,
+            `inset 0 -1.5px 2px rgba(255, 255, 255, ${(0.65 * visualLift).toFixed(3)})`,
+          ].join(", ")
+        : "none";
     }
     if (glassRimOverlay) {
-      glassRimOverlay.style.opacity = `${Math.min(1, 0.22 + Math.max(visualLift, stretchAmount * 0.9) * 0.85).toFixed(3)}`;
-    }
-    if (glint) {
-      const shiftX = Math.max(-22, Math.min(22, -p.vx * 0.022));
-      glint.style.transform = `translate3d(${shiftX.toFixed(1)}px, 0, 0)`;
-      glint.style.opacity = `${Math.min(0.95, 0.25 + Math.max(visualLift, stretchAmount) * 0.7).toFixed(3)}`;
+      glassRimOverlay.style.opacity = `${Math.min(1, visualLift * 1.1).toFixed(3)}`;
     }
 
-    // Sync SVG Liquid Glass displacement filter bounds to the exact stretched droplet w x h
+    // Apply rim-only Liquid Glass refraction ONLY while grabbed/lifted (0 at rest, 0 zoom)
     const m = mapsRef.current;
     if (svgFilterRef.current && m.rimMapUrl) {
       const pad = m.padPx;
       const wStr = w.toFixed(2);
       const hStr = h.toFixed(2);
-      const activeFactor = Math.min(1.15, 0.25 + 0.75 * Math.max(visualLift, stretchAmount * 0.95));
+      const rimActive = visualLift > 0.02 ? visualLift : 0;
 
       svgFilterRef.current.setAttribute("x", String(-pad));
       svgFilterRef.current.setAttribute("y", String(-pad));
       svgFilterRef.current.setAttribute("width", (w + pad * 2).toFixed(2));
       svgFilterRef.current.setAttribute("height", (h + pad * 2).toFixed(2));
 
-      zoomImgRef.current?.setAttribute("width", wStr);
-      zoomImgRef.current?.setAttribute("height", hStr);
       rimImgRef.current?.setAttribute("width", wStr);
       rimImgRef.current?.setAttribute("height", hStr);
-      specImgRef.current?.setAttribute("width", wStr);
-      specImgRef.current?.setAttribute("height", hStr);
-
-      zoomDispRef.current?.setAttribute("scale", (m.zoomScale * activeFactor).toFixed(2));
-      rimDispRef.current?.setAttribute("scale", (m.rimScale * activeFactor).toFixed(2));
+      // Chromatic RGB dispersion across the rim when grabbed (0 at rest, 0 center zoom)
+      const baseScale = -(m.rimScale * rimActive);
+      rimDispRRef.current?.setAttribute("scale", (baseScale * 0.84).toFixed(2));
+      rimDispGRef.current?.setAttribute("scale", baseScale.toFixed(2));
+      rimDispBRef.current?.setAttribute("scale", (baseScale * 1.16).toFixed(2));
     }
 
     if (blueLayer) {
-      const mag = p.reducedMotion ? 1 : 1 + 0.08 * visualLift;
-      const tx = w / 2 - centerX * mag;
-      const ty = h / 2 - (H / 2) * mag;
+      const tx = w / 2 - centerX;
+      const ty = h / 2 - H / 2;
       blueLayer.style.width = `${W.toFixed(2)}px`;
       blueLayer.style.height = `${H.toFixed(2)}px`;
-      blueLayer.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(
-        2
-      )}px, 0) scale(${mag.toFixed(4)})`;
+      blueLayer.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0)`;
     }
 
     if (baseLayer) {
@@ -374,6 +320,9 @@ export function LiquidGlassTabBar({
       )} A ${r.toFixed(2)} ${r.toFixed(2)} 0 0 1 ${x1.toFixed(
         2
       )} ${y1.toFixed(2)} Z")`;
+    }
+    if (barGlass) {
+      barGlass.style.clipPath = "";
     }
   }, []);
 
@@ -454,8 +403,8 @@ export function LiquidGlassTabBar({
       p.padding = geo.padding;
       p.slotWidth = geo.slotWidth;
 
-      const targetBaseW = Math.round(geo.slotWidth + 24);
-      const targetBaseH = Math.round(geo.barHeight + 18);
+      const targetBaseW = Math.round(geo.slotWidth + 32);
+      const targetBaseH = Math.round(geo.barHeight + 24);
       setBubbleBaseSize((prev) =>
         Math.abs(prev.width - targetBaseW) <= 2 && Math.abs(prev.height - targetBaseH) <= 2
           ? prev
@@ -647,25 +596,6 @@ export function LiquidGlassTabBar({
               colorInterpolationFilters="sRGB"
             >
               <feImage
-                ref={zoomImgRef}
-                href={glassMaps.zoomMapUrl}
-                x="0"
-                y="0"
-                width={bubbleBaseSize.width}
-                height={bubbleBaseSize.height}
-                result="zoomMap"
-                preserveAspectRatio="none"
-              />
-              <feDisplacementMap
-                ref={zoomDispRef}
-                in="SourceGraphic"
-                in2="zoomMap"
-                scale={glassMaps.zoomScale * 0.35}
-                xChannelSelector="R"
-                yChannelSelector="G"
-                result="zoomedGraphic"
-              />
-              <feImage
                 ref={rimImgRef}
                 href={glassMaps.rimMapUrl}
                 x="0"
@@ -676,40 +606,66 @@ export function LiquidGlassTabBar({
                 preserveAspectRatio="none"
               />
               <feDisplacementMap
-                ref={rimDispRef}
-                in="zoomedGraphic"
+                ref={rimDispRRef}
+                in="SourceGraphic"
                 in2="rimMap"
-                scale={glassMaps.rimScale * 0.35}
+                scale="0"
                 xChannelSelector="R"
                 yChannelSelector="G"
-                result="distortedGraphic"
+                result="dispR"
               />
               <feColorMatrix
-                in="distortedGraphic"
-                type="saturate"
-                values="1.15"
-                result="saturated"
+                in="dispR"
+                type="matrix"
+                values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"
+                result="redOnly"
               />
-              <feImage
-                ref={specImgRef}
-                href={glassMaps.specMapUrl}
-                x="0"
-                y="0"
-                width={bubbleBaseSize.width}
-                height={bubbleBaseSize.height}
-                result="specMap"
-                preserveAspectRatio="none"
+              <feDisplacementMap
+                ref={rimDispGRef}
+                in="SourceGraphic"
+                in2="rimMap"
+                scale="0"
+                xChannelSelector="R"
+                yChannelSelector="G"
+                result="dispG"
+              />
+              <feColorMatrix
+                in="dispG"
+                type="matrix"
+                values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0"
+                result="greenOnly"
+              />
+              <feDisplacementMap
+                ref={rimDispBRef}
+                in="SourceGraphic"
+                in2="rimMap"
+                scale="0"
+                xChannelSelector="R"
+                yChannelSelector="G"
+                result="dispB"
+              />
+              <feColorMatrix
+                in="dispB"
+                type="matrix"
+                values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0"
+                result="blueOnly"
               />
               <feBlend
-                in="saturated"
-                in2="specMap"
+                in="redOnly"
+                in2="greenOnly"
                 mode="screen"
-                result="withSpecular"
+                result="rg"
+              />
+              <feBlend
+                in="rg"
+                in2="blueOnly"
+                mode="screen"
+                result="rgbDispersed"
               />
               <feColorMatrix
-                in="withSpecular"
-                type="matrix"
-                values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0"
+                in="rgbDispersed"
+                type="saturate"
+                values="1.65"
               />
             </filter>
           </defs>
@@ -734,6 +690,7 @@ export function LiquidGlassTabBar({
       >
         {/* Base de Vidro Translúcido da Tab Bar */}
         <div
+          ref={barGlassRef}
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-hidden rounded-full"
           style={{
@@ -844,7 +801,7 @@ export function LiquidGlassTabBar({
             </div>
           </div>
 
-          {/* Casca óptica Liquid Glass com borda 100% simétrica */}
+          {/* Casca óptica Liquid Glass transparente (sin zoom ni opacidad interior) */}
           <div
             ref={glassShellRef}
             className="absolute inset-0 rounded-full"
@@ -857,31 +814,10 @@ export function LiquidGlassTabBar({
                 supportsSvg && glassMaps.rimMapUrl
                   ? `url(#${filterId})`
                   : "saturate(1.75) contrast(1.05) brightness(1.04)",
-              background: [
-                "radial-gradient(ellipse 85% 65% at 50% 10%, rgba(255,255,255,0.28), transparent 55%)",
-                "radial-gradient(ellipse at 50% 50%, rgba(255,255,255,0.0) 52%, rgba(255,255,255,0.10) 86%, rgba(255,255,255,0.26) 100%)",
-              ].join(", "),
-              boxShadow: [
-                "0 2px 8px rgba(0, 0, 0, 0.08)",
-                "0 0 0 0.75px rgba(255, 255, 255, 0.45)",
-                "inset 0 1.5px 2px rgba(255, 255, 255, 0.96)",
-                "inset 0 -1.5px 2px rgba(255, 255, 255, 0.82)",
-                "inset 0 0 10px rgba(255, 255, 255, 0.14)",
-              ].join(", "),
+              background: "transparent",
             }}
           >
-            {/* Dynamic Apple specular highlight that glides with velocity */}
-            <div
-              ref={glintRef}
-              className="pointer-events-none absolute inset-x-[10%] top-[2px] h-[42%] rounded-full will-change-transform"
-              style={{
-                background:
-                  "linear-gradient(180deg, rgba(255,255,255,0.58) 0%, rgba(255,255,255,0.12) 60%, transparent 100%)",
-                opacity: 0.25,
-              }}
-            />
-
-            <div ref={glassRimOverlayRef} className="absolute inset-0 rounded-full" style={{ opacity: 0.22 }}>
+            <div ref={glassRimOverlayRef} className="absolute inset-0 rounded-full" style={{ opacity: 0 }}>
               {/* Anel especular perfeitamente nivelado no topo e na base */}
               <div
                 className="absolute inset-0 rounded-full"
