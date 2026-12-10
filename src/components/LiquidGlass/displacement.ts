@@ -32,6 +32,7 @@ export interface GenerateMapOptions {
   distortion: number;
   pixelSize?: number;
   enableCellDisplacement?: boolean;
+  verticalScale?: number;
   surfaceType: SurfaceType;
   ior: number;
   thickness: number;
@@ -61,7 +62,8 @@ const MAX_CACHE_SIZE = 50;
 function getCacheKey(opts: GenerateMapOptions): string {
   const dpr = opts.dpr || 1;
   const cell = opts.enableCellDisplacement ? (opts.pixelSize || 0) : 0;
-  return `${opts.width}x${opts.height}_r${Math.round(opts.borderRadius)}_b${opts.bezelPixelWidth.toFixed(1)}_d${opts.distortion.toFixed(2)}_p${cell}_s${opts.surfaceType}_n${opts.ior.toFixed(2)}_t${opts.thickness.toFixed(1)}_dpr${dpr}`;
+  const verticalScale = Math.max(0, Math.min(1, opts.verticalScale ?? 1));
+  return `${opts.width}x${opts.height}_r${Math.round(opts.borderRadius)}_b${opts.bezelPixelWidth.toFixed(1)}_d${opts.distortion.toFixed(2)}_p${cell}_v${verticalScale.toFixed(2)}_s${opts.surfaceType}_n${opts.ior.toFixed(2)}_t${opts.thickness.toFixed(1)}_dpr${dpr}`;
 }
 
 function cleanupCache() {
@@ -227,7 +229,9 @@ export function generateDisplacementMap(opts: GenerateMapOptions): DisplacementM
     distortion,
     pixelSize = 0,
     enableCellDisplacement = false,
+    verticalScale: requestedVerticalScale = 1,
   } = opts;
+  const verticalScale = Math.max(0, Math.min(1, requestedVerticalScale));
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -299,7 +303,7 @@ export function generateDisplacementMap(opts: GenerateMapOptions): DisplacementM
 
       // Inward displacement vector direction
       const dispX = -dispMagnitude * Math.cos(angle);
-      const dispY = -dispMagnitude * Math.sin(angle);
+      const dispY = -dispMagnitude * Math.sin(angle) * verticalScale;
 
       // Encode against the reachable peak in pixels (same unit as feDisplacementMap scale)
       const rVal = Math.round(Math.max(0, Math.min(255, 128 + (dispX / realMaxDisp) * 127)));
@@ -337,10 +341,12 @@ export interface ZoomMapOptions {
   borderRadius?: number;
   sphericalCropFactor?: number;
   sphericalRefraction?: number;
+  verticalScale?: number;
 }
 
 export function generateZoomDisplacementMap(opts: ZoomMapOptions): DisplacementMapResult {
   const { width, height, zoom, borderRadius, sphericalCropFactor, sphericalRefraction } = opts;
+  const verticalScale = Math.max(0, Math.min(1, opts.verticalScale ?? 1));
   const br = borderRadius ?? Math.min(width, height) / 2;
   const cx = width / 2;
   const cy = height / 2;
@@ -356,7 +362,7 @@ export function generateZoomDisplacementMap(opts: ZoomMapOptions): DisplacementM
   const maxZoomShiftPx = canvasLike
     ? radius * (1 - cropFactor + cropFactor * refraction)
     : 0.385 * radius * (1.0 - 1.0 / zoomFactor);
-  const cacheKey = `zoom_${width}x${height}_z${zoom.toFixed(2)}_r${Math.round(br)}`;
+  const cacheKey = `zoom_${width}x${height}_z${zoom.toFixed(2)}_r${Math.round(br)}_v${verticalScale.toFixed(2)}`;
 
   if (typeof document === 'undefined') {
     return {
@@ -427,11 +433,11 @@ export function generateZoomDisplacementMap(opts: ZoomMapOptions): DisplacementM
         const edgeDisplacement = Math.pow(edgeT, 2.5) * refraction;
         const sampleScale = cropFactor * (1.0 - edgeDisplacement);
         dispX = effX * (sampleScale - 1.0);
-        dispY = effY * (sampleScale - 1.0);
+        dispY = effY * (sampleScale - 1.0) * verticalScale;
       } else {
         const factor = (1.0 / zoomFactor - 1.0) * (1.0 - normRadius * normRadius);
         dispX = effX * factor;
-        dispY = effY * factor;
+        dispY = effY * factor * verticalScale;
       }
 
       const maxDenom = maxZoomShiftPx || 1;

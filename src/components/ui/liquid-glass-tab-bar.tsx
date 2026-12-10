@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback, useId, useMemo } from 
 import { createPortal } from "react-dom";
 import { generateZoomDisplacementMap } from "@/components/LiquidGlass/displacement";
 import { detectSvgBackdropSupport } from "@/components/LiquidGlass/svgFilters";
+import { EdgeRefractionControl, type EdgeRefractionMode } from "./EdgeRefractionControl";
 
 export interface LiquidGlassTabItem {
   id: string;
@@ -13,6 +14,14 @@ export interface LiquidGlassTabBarProps {
   items?: LiquidGlassTabItem[];
   value?: string;
   onChange?: (id: string) => void;
+  orientation?: "horizontal" | "vertical";
+  saturation?: number;
+  surfaceOpacity?: number;
+  pushIntensity?: number;
+  absorbIntensity?: number;
+  edgeRefractionMode?: EdgeRefractionMode;
+  onEdgeRefractionModeChange?: (mode: EdgeRefractionMode) => void;
+  showEdgeRefractionControl?: boolean;
   className?: string;
 }
 
@@ -57,11 +66,11 @@ const ProfileIcon = () => (
 );
 
 const DEFAULT_ITEMS: LiquidGlassTabItem[] = [
-  { id: "home", label: "Home", icon: <HomeIcon /> },
-  { id: "explore", label: "Explore", icon: <ExploreIcon /> },
-  { id: "inbox", label: "Inbox", icon: <InboxIcon /> },
-  { id: "saved", label: "Saved", icon: <SavedIcon /> },
-  { id: "profile", label: "Profile", icon: <ProfileIcon /> },
+  { id: "home", label: "Inicio", icon: <HomeIcon /> },
+  { id: "explore", label: "Explorar", icon: <ExploreIcon /> },
+  { id: "inbox", label: "Entrada", icon: <InboxIcon /> },
+  { id: "saved", label: "Guardado", icon: <SavedIcon /> },
+  { id: "profile", label: "Perfil", icon: <ProfileIcon /> },
 ];
 
 function rubberBandClamp(
@@ -85,14 +94,35 @@ export function LiquidGlassTabBar({
   items = DEFAULT_ITEMS,
   value: controlledValue,
   onChange,
+  orientation = "horizontal",
+  saturation = 1.65,
+  surfaceOpacity = 1,
+  pushIntensity = 1,
+  absorbIntensity = 0.3,
+  edgeRefractionMode: controlledEdgeRefractionMode,
+  onEdgeRefractionModeChange,
+  showEdgeRefractionControl = true,
   className = "",
 }: LiquidGlassTabBarProps) {
+  const isVertical = orientation === "vertical";
+  const clampedSurfaceOpacity = Math.max(0, Math.min(1, surfaceOpacity));
   const [internalId, setInternalId] = useState(items[0]?.id ?? "home");
   const activeId = controlledValue !== undefined ? controlledValue : internalId;
   const activeIndex = Math.max(
     0,
     items.findIndex((item) => item.id === activeId)
   );
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const [internalEdgeRefractionMode, setInternalEdgeRefractionMode] =
+    useState<EdgeRefractionMode>("absorb");
+  const edgeRefractionMode =
+    controlledEdgeRefractionMode ?? internalEdgeRefractionMode;
+  const handleEdgeRefractionModeChange = (mode: EdgeRefractionMode) => {
+    if (controlledEdgeRefractionMode === undefined) {
+      setInternalEdgeRefractionMode(mode);
+    }
+    onEdgeRefractionModeChange?.(mode);
+  };
 
   const barRef = useRef<HTMLDivElement>(null);
   const barGlassRef = useRef<HTMLDivElement>(null);
@@ -140,6 +170,7 @@ export function LiquidGlassTabBar({
       borderRadius: mapBR,
       sphericalCropFactor: 1.0,
       sphericalRefraction: 0.55,
+      verticalScale: edgeRefractionMode === "absorb" ? absorbIntensity : pushIntensity,
     });
 
     // Convert map pixels to CSS pixels (2x compensates channel 0.5 neutral center)
@@ -151,16 +182,24 @@ export function LiquidGlassTabBar({
       rimScale,
       padPx,
     };
-  }, [bubbleBaseSize.width, bubbleBaseSize.height]);
+  }, [
+    bubbleBaseSize.width,
+    bubbleBaseSize.height,
+    edgeRefractionMode,
+    pushIntensity,
+    absorbIntensity,
+  ]);
 
   const mapsRef = useRef(glassMaps);
   mapsRef.current = glassMaps;
+  const edgeRefractionModeRef = useRef(edgeRefractionMode);
+  edgeRefractionModeRef.current = edgeRefractionMode;
 
   const gestureRef = useRef({
-    downX: 0,
+    downAxis: 0,
     downTime: 0,
     didDrag: false,
-    startCenterX: 0,
+    startCenter: 0,
   });
 
   const physicsRef = useRef({
@@ -205,13 +244,14 @@ export function LiquidGlassTabBar({
     const padding = 5;
     const barWidth = rect.width;
     const barHeight = rect.height || 64;
-    const innerWidth = Math.max(0, barWidth - padding * 2);
-    const slotWidth = innerWidth / Math.max(1, items.length);
+    const axisLength = isVertical ? barHeight : barWidth;
+    const innerLength = Math.max(0, axisLength - padding * 2);
+    const slotWidth = innerLength / Math.max(1, items.length);
 
     return { barWidth, barHeight, padding, slotWidth };
-  }, [items.length]);
+  }, [isVertical, items.length]);
 
-  const applyDOM = useCallback((centerX: number, stretch: number, lift: number) => {
+  const applyDOM = useCallback((center: number, stretch: number, lift: number) => {
     const p = physicsRef.current;
     const lens = lensRef.current;
     const barGlass = barGlassRef.current;
@@ -225,14 +265,14 @@ export function LiquidGlassTabBar({
 
     const W = p.barWidth;
     const H = p.barHeight;
+    const crossSize = isVertical ? W : H;
     const clampedLift = Math.max(0, Math.min(1.18, lift));
     const visualLift = Math.max(0, Math.min(1, lift));
 
-    const restW = p.slotWidth;
-    const restH = H - 8;
-
-    const liftedW = p.slotWidth + 32;
-    const liftedH = H + 24;
+    const restW = isVertical ? crossSize - 8 : p.slotWidth;
+    const restH = isVertical ? p.slotWidth : crossSize - 8;
+    const liftedW = isVertical ? crossSize + 48 : p.slotWidth + 32;
+    const liftedH = isVertical ? p.slotWidth + 8 : crossSize + 24;
 
     const stretchAmount = Math.max(0, stretch);
     const stretchFactor = Math.max(visualLift, Math.min(1, stretchAmount * 1.1));
@@ -241,11 +281,16 @@ export function LiquidGlassTabBar({
     const velStretchX = 1 + stretchAmount * stretchAmp * stretchFactor;
     const velSquashY = 1 - stretchAmount * squashAmp * stretchFactor;
 
-    const w = (restW + (liftedW - restW) * clampedLift) * velStretchX;
-    const h = Math.max(restH * 0.85, (restH + (liftedH - restH) * clampedLift) * velSquashY);
+    const w = (restW + (liftedW - restW) * clampedLift) *
+      (isVertical ? velSquashY : velStretchX);
+    const h = Math.max(
+      restH * 0.85,
+      (restH + (liftedH - restH) * clampedLift) *
+        (isVertical ? velStretchX : velSquashY)
+    );
 
-    const bx = centerX - w / 2;
-    const by = H / 2 - h / 2;
+    const bx = isVertical ? (W - w) / 2 : center - w / 2;
+    const by = isVertical ? center - h / 2 : (H - h) / 2;
 
     lens.style.opacity = "1";
     lens.style.width = `${w.toFixed(2)}px`;
@@ -288,15 +333,16 @@ export function LiquidGlassTabBar({
       rimImgRef.current?.setAttribute("width", wStr);
       rimImgRef.current?.setAttribute("height", hStr);
       // Chromatic RGB dispersion across the rim when grabbed (0 at rest, 0 center zoom)
-      const baseScale = -(m.rimScale * rimActive);
+      const direction = edgeRefractionModeRef.current === "absorb" ? 1 : -1;
+      const baseScale = direction * m.rimScale * rimActive;
       rimDispRRef.current?.setAttribute("scale", (baseScale * 0.84).toFixed(2));
       rimDispGRef.current?.setAttribute("scale", baseScale.toFixed(2));
       rimDispBRef.current?.setAttribute("scale", (baseScale * 1.16).toFixed(2));
     }
 
     if (blueLayer) {
-      const tx = w / 2 - centerX;
-      const ty = h / 2 - H / 2;
+      const tx = isVertical ? (w - W) / 2 : w / 2 - center;
+      const ty = isVertical ? h / 2 - center : (h - H) / 2;
       blueLayer.style.width = `${W.toFixed(2)}px`;
       blueLayer.style.height = `${H.toFixed(2)}px`;
       blueLayer.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0)`;
@@ -304,6 +350,27 @@ export function LiquidGlassTabBar({
 
     if (baseLayer) {
       const r = Math.max(0, Math.min(w, h) / 2 - 0.05);
+      if (isVertical) {
+        const x1 = bx;
+        const x2 = bx + w;
+        baseLayer.style.clipPath = `path(evenodd, "M -120 -120 H ${(
+          W + 120
+        ).toFixed(1)} V ${(H + 120).toFixed(1)} H -120 Z M ${x1.toFixed(
+          2
+        )} ${(by + r).toFixed(2)} A ${r.toFixed(2)} ${r.toFixed(
+          2
+        )} 0 0 1 ${(x1 + r).toFixed(2)} ${by.toFixed(2)} H ${(x2 - r).toFixed(
+          2
+        )} A ${r.toFixed(2)} ${r.toFixed(2)} 0 0 1 ${x2.toFixed(2)} ${(
+          by + r
+        ).toFixed(2)} V ${(by + h - r).toFixed(2)} A ${r.toFixed(2)} ${r.toFixed(
+          2
+        )} 0 0 1 ${(x2 - r).toFixed(2)} ${(by + h).toFixed(2)} H ${(
+          x1 + r
+        ).toFixed(2)} A ${r.toFixed(2)} ${r.toFixed(2)} 0 0 1 ${x1.toFixed(
+          2
+        )} ${(by + h - r).toFixed(2)} Z")`;
+      } else {
       const x1 = bx + r;
       const x2 = Math.max(x1, bx + w - r);
       const y1 = by;
@@ -320,11 +387,19 @@ export function LiquidGlassTabBar({
       )} A ${r.toFixed(2)} ${r.toFixed(2)} 0 0 1 ${x1.toFixed(
         2
       )} ${y1.toFixed(2)} Z")`;
+      }
     }
     if (barGlass) {
       barGlass.style.clipPath = "";
     }
   }, []);
+
+  useEffect(() => {
+    const physics = physicsRef.current;
+    if (physics.initialized) {
+      applyDOM(physics.x, physics.stretch, physics.lift);
+    }
+  }, [applyDOM, edgeRefractionMode]);
 
   const startLoop = useCallback(() => {
     if (rafRef.current !== null) return;
@@ -403,23 +478,27 @@ export function LiquidGlassTabBar({
       p.padding = geo.padding;
       p.slotWidth = geo.slotWidth;
 
-      const targetBaseW = Math.round(geo.slotWidth + 32);
-      const targetBaseH = Math.round(geo.barHeight + 24);
+      const targetBaseW = Math.round(
+        isVertical ? geo.barWidth + 48 : geo.slotWidth + 32
+      );
+      const targetBaseH = Math.round(
+        isVertical ? geo.slotWidth + 8 : geo.barHeight + 24
+      );
       setBubbleBaseSize((prev) =>
         Math.abs(prev.width - targetBaseW) <= 2 && Math.abs(prev.height - targetBaseH) <= 2
           ? prev
           : { width: targetBaseW, height: targetBaseH }
       );
 
-      const centerX = getTabCenter(activeIndex, geo.slotWidth, geo.padding);
+      const center = getTabCenter(activeIndex, geo.slotWidth, geo.padding);
 
       if (!p.initialized) {
-        p.x = centerX;
-        p.targetX = centerX;
+        p.x = center;
+        p.targetX = center;
         p.initialized = true;
-        applyDOM(centerX, 0, p.lift);
+        applyDOM(center, 0, p.lift);
       } else if (!p.dragging) {
-        p.targetX = centerX;
+        p.targetX = center;
         startLoop();
       }
     };
@@ -428,7 +507,7 @@ export function LiquidGlassTabBar({
     const ro = new ResizeObserver(syncLayout);
     if (barRef.current) ro.observe(barRef.current);
     return () => ro.disconnect();
-  }, [activeIndex, applyDOM, getTabCenter, measureGeometry, startLoop]);
+  }, [activeIndex, applyDOM, getTabCenter, isVertical, measureGeometry, startLoop]);
 
   useEffect(() => {
     const p = physicsRef.current;
@@ -497,19 +576,21 @@ export function LiquidGlassTabBar({
     }
 
     const rect = bar.getBoundingClientRect();
-    const localX = e.clientX - rect.left;
-    const touchedIdx = findNearestIndex(localX, p.slotWidth, p.padding);
+    const pointerAxis = isVertical ? e.clientY : e.clientX;
+    const localAxis = isVertical ? pointerAxis - rect.top : pointerAxis - rect.left;
+    const touchedIdx = findNearestIndex(localAxis, p.slotWidth, p.padding);
     const exactCenter = getTabCenter(touchedIdx, p.slotWidth, p.padding);
+    if (isVertical) setHoveredIndex(touchedIdx);
 
     p.dragging = true;
     p.targetLift = 1;
     p.targetX = exactCenter;
 
     gestureRef.current = {
-      downX: e.clientX,
+      downAxis: pointerAxis,
       downTime: performance.now(),
       didDrag: false,
-      startCenterX: exactCenter,
+      startCenter: exactCenter,
     };
 
     startLoop();
@@ -517,19 +598,36 @@ export function LiquidGlassTabBar({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const p = physicsRef.current;
-    if (!p.dragging) return;
+    if (!p.dragging) {
+      if (isVertical && items.length > 0) {
+        const rect = barRef.current?.getBoundingClientRect();
+        if (rect) {
+          const slotLength = (rect.height - 10) / items.length;
+          const index = Math.max(
+            0,
+            Math.min(
+              items.length - 1,
+              Math.floor((e.clientY - rect.top - 5) / slotLength)
+            )
+          );
+          setHoveredIndex((current) => current === index ? current : index);
+        }
+      }
+      return;
+    }
 
-    const deltaX = e.clientX - gestureRef.current.downX;
+    const pointerAxis = isVertical ? e.clientY : e.clientX;
+    const delta = pointerAxis - gestureRef.current.downAxis;
     if (!gestureRef.current.didDrag) {
-      if (Math.abs(deltaX) <= 3) return;
+      if (Math.abs(delta) <= 3) return;
       gestureRef.current.didDrag = true;
     }
 
-    const minX = getTabCenter(0, p.slotWidth, p.padding);
-    const maxX = getTabCenter(items.length - 1, p.slotWidth, p.padding);
+    const min = getTabCenter(0, p.slotWidth, p.padding);
+    const max = getTabCenter(items.length - 1, p.slotWidth, p.padding);
 
-    const nextX = gestureRef.current.startCenterX + deltaX;
-    p.targetX = rubberBandClamp(nextX, minX, maxX, 14);
+    const next = gestureRef.current.startCenter + delta;
+    p.targetX = rubberBandClamp(next, min, max, 14);
     startLoop();
   };
 
@@ -555,10 +653,12 @@ export function LiquidGlassTabBar({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "ArrowRight") {
+    const nextKey = isVertical ? "ArrowDown" : "ArrowRight";
+    const previousKey = isVertical ? "ArrowUp" : "ArrowLeft";
+    if (e.key === nextKey) {
       e.preventDefault();
       commitTab((activeIndex + 1) % items.length, true);
-    } else if (e.key === "ArrowLeft") {
+    } else if (e.key === previousKey) {
       e.preventDefault();
       commitTab((activeIndex - 1 + items.length) % items.length, true);
     } else if (e.key === "Home") {
@@ -665,7 +765,7 @@ export function LiquidGlassTabBar({
               <feColorMatrix
                 in="rgbDispersed"
                 type="saturate"
-                values="1.65"
+                values={saturation.toFixed(2)}
               />
             </filter>
           </defs>
@@ -673,20 +773,57 @@ export function LiquidGlassTabBar({
         document.body
       )}
       <div
-        className={`relative inline-flex w-full max-w-[450px] select-none ${className}`}
+        className={`relative flex ${
+          isVertical ? "w-[72px]" : "w-full max-w-[450px]"
+        } flex-col gap-2 select-none ${className}`}
+        style={
+          isVertical
+            ? {
+                width: "72px",
+                maxWidth: "calc(100vw - 32px)",
+                minWidth: 0,
+                boxSizing: "border-box",
+              }
+            : undefined
+        }
       >
+      {showEdgeRefractionControl && (
+        <EdgeRefractionControl
+          value={edgeRefractionMode}
+          onChange={handleEdgeRefractionModeChange}
+          compact={isVertical}
+          style={
+            isVertical
+              ? {
+                  position: "absolute",
+                  left: 0,
+                  bottom: "calc(100% + 8px)",
+                  width: "max-content",
+                  zIndex: 40,
+                }
+              : undefined
+          }
+        />
+      )}
       <div
         ref={barRef}
         role="tablist"
-        aria-label="App Navigation"
+        aria-label="Navegación de la aplicación"
+        aria-orientation={isVertical ? "vertical" : "horizontal"}
         tabIndex={0}
         onKeyDown={handleKeyDown}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
+        onPointerLeave={() => setHoveredIndex(null)}
         onContextMenu={(e) => e.preventDefault()}
-        className="relative flex h-[64px] w-full cursor-grab touch-none items-center rounded-full px-[5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] active:cursor-grabbing"
+        className={`relative flex w-full cursor-grab touch-none items-center ${
+          isVertical ? "rounded-[32px]" : "h-[64px] rounded-full"
+        } px-[5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] active:cursor-grabbing`}
+        style={{
+          height: isVertical ? `${Math.max(1, items.length) * 64 + 10}px` : 64,
+        }}
       >
         {/* Base de Vidro Translúcido da Tab Bar */}
         <div
@@ -695,15 +832,15 @@ export function LiquidGlassTabBar({
           className="pointer-events-none absolute inset-0 overflow-hidden rounded-full"
           style={{
             background:
-              "linear-gradient(180deg, rgba(255,255,255,0.58) 0%, rgba(255,255,255,0.40) 52%, rgba(255,255,255,0.48) 100%)",
+              `linear-gradient(180deg, rgba(255,255,255,${(0.58 * clampedSurfaceOpacity).toFixed(3)}) 0%, rgba(255,255,255,${(0.40 * clampedSurfaceOpacity).toFixed(3)}) 52%, rgba(255,255,255,${(0.48 * clampedSurfaceOpacity).toFixed(3)}) 100%)`,
             backdropFilter: "blur(28px) saturate(2.1) contrast(1.05)",
             WebkitBackdropFilter: "blur(28px) saturate(2.1) contrast(1.05)",
             boxShadow: [
-              "0 18px 44px -10px rgba(0, 0, 0, 0.34)",
-              "0 3px 10px rgba(0, 0, 0, 0.12)",
-              "inset 0 1.5px 1.5px rgba(255, 255, 255, 0.95)",
-              "inset 0 -1.5px 2px rgba(255, 255, 255, 0.65)",
-              "0 0 0 0.75px rgba(255, 255, 255, 0.35)",
+              `0 18px 44px -10px rgba(0, 0, 0, ${(0.34 * clampedSurfaceOpacity).toFixed(3)})`,
+              `0 3px 10px rgba(0, 0, 0, ${(0.12 * clampedSurfaceOpacity).toFixed(3)})`,
+              `inset 0 1.5px 1.5px rgba(255, 255, 255, ${(0.95 * clampedSurfaceOpacity).toFixed(3)})`,
+              `inset 0 -1.5px 2px rgba(255, 255, 255, ${(0.65 * clampedSurfaceOpacity).toFixed(3)})`,
+              `0 0 0 0.75px rgba(255, 255, 255, ${(0.35 * clampedSurfaceOpacity).toFixed(3)})`,
             ].join(", "),
           }}
         >
@@ -711,6 +848,7 @@ export function LiquidGlassTabBar({
           <div
             className="absolute inset-0 rounded-full opacity-50"
             style={{
+              opacity: 0.5 * clampedSurfaceOpacity,
               padding: "1.5px",
               background:
                 "linear-gradient(180deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.28) 50%, rgba(255,255,255,0.85) 100%)",
@@ -725,25 +863,39 @@ export function LiquidGlassTabBar({
         {/* Camada 1: Ícones base em preto (recortados pela silhueta exata da bolha) */}
         <div
           ref={baseLayerRef}
-          className="pointer-events-none absolute inset-0 z-10 flex items-center px-[5px]"
+          className={`pointer-events-none absolute inset-0 z-10 flex items-center ${
+            isVertical ? "py-[5px]" : "px-[5px]"
+          }`}
         >
           <div
             className="grid h-full w-full items-center"
             style={{
-              gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))`,
+              gridTemplateColumns: isVertical
+                ? "minmax(0, 1fr)"
+                : `repeat(${items.length}, minmax(0, 1fr))`,
+              gridTemplateRows: isVertical
+                ? `repeat(${items.length}, minmax(0, 1fr))`
+                : undefined,
             }}
           >
             {items.map((item, idx) => (
               <div
                 key={item.id}
                 role="tab"
+                aria-label={item.label}
                 aria-selected={idx === activeIndex}
-                className="flex h-full flex-col items-center justify-center gap-[3px] text-zinc-950"
+                className={`flex h-full text-zinc-950 ${
+                  isVertical
+                    ? "w-full flex-row items-center justify-center"
+                    : "flex-col items-center justify-center gap-[3px]"
+                }`}
               >
                 <span className="flex items-center justify-center">
                   {item.icon}
                 </span>
-                <span className="text-[11px] leading-[12px] font-semibold tracking-[-0.01em]">
+                <span className={`text-[11px] leading-[12px] font-semibold tracking-[-0.01em] ${
+                  isVertical ? "hidden" : ""
+                }`}>
                   {item.label}
                 </span>
               </div>
@@ -777,23 +929,36 @@ export function LiquidGlassTabBar({
           <div
             ref={blueLayerRef}
             style={{ transformOrigin: "0 0" }}
-            className="absolute top-0 left-0 flex items-center px-[5px] will-change-transform"
+            className={`absolute top-0 left-0 flex items-center will-change-transform ${
+              isVertical ? "py-[5px]" : "px-[5px]"
+            }`}
           >
             <div
               className="grid h-full w-full items-center"
               style={{
-                gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))`,
+                gridTemplateColumns: isVertical
+                  ? "minmax(0, 1fr)"
+                  : `repeat(${items.length}, minmax(0, 1fr))`,
+                gridTemplateRows: isVertical
+                  ? `repeat(${items.length}, minmax(0, 1fr))`
+                  : undefined,
               }}
             >
-              {items.map((item) => (
+              {items.map((item, idx) => (
                 <div
                   key={item.id}
-                  className="flex h-full flex-col items-center justify-center gap-[3px] text-[#007AFF]"
+                  className={`flex h-full text-[#007AFF] ${
+                    isVertical
+                      ? "w-full flex-row items-center justify-center"
+                      : "flex-col items-center justify-center gap-[3px]"
+                  }`}
                 >
                   <span className="flex items-center justify-center">
                     {item.icon}
                   </span>
-                  <span className="text-[11px] leading-[12px] font-semibold tracking-[-0.01em]">
+                  <span className={`text-[11px] leading-[12px] font-semibold tracking-[-0.01em] ${
+                    isVertical ? "hidden" : ""
+                  }`}>
                     {item.label}
                   </span>
                 </div>
@@ -809,11 +974,11 @@ export function LiquidGlassTabBar({
               backdropFilter:
                 supportsSvg && glassMaps.rimMapUrl
                   ? `url(#${filterId})`
-                  : "saturate(1.75) contrast(1.05) brightness(1.04)",
+                  : `saturate(${saturation.toFixed(2)}) contrast(1.05) brightness(1.04)`,
               WebkitBackdropFilter:
                 supportsSvg && glassMaps.rimMapUrl
                   ? `url(#${filterId})`
-                  : "saturate(1.75) contrast(1.05) brightness(1.04)",
+                  : `saturate(${saturation.toFixed(2)}) contrast(1.05) brightness(1.04)`,
               background: "transparent",
             }}
           >
@@ -848,6 +1013,24 @@ export function LiquidGlassTabBar({
             </div>
           </div>
         </div>
+        {isVertical && hoveredIndex !== null && items[hoveredIndex] && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute z-30 rounded-lg px-3 py-2 text-xs font-semibold text-zinc-900 shadow-xl"
+            style={{
+              top: `${((hoveredIndex + 0.5) / items.length) * 100}%`,
+              left: "calc(100% + 56px)",
+              transform: "translateY(-50%)",
+              whiteSpace: "nowrap",
+              background: "rgba(255,255,255,0.88)",
+              backdropFilter: "blur(18px) saturate(1.6)",
+              WebkitBackdropFilter: "blur(18px) saturate(1.6)",
+              boxShadow: "0 6px 20px rgba(0,0,0,0.24), inset 0 1px rgba(255,255,255,0.9)",
+            }}
+          >
+            {items[hoveredIndex].label}
+          </div>
+        )}
       </div>
     </div>
     </>

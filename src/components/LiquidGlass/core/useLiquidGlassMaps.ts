@@ -32,6 +32,8 @@ export interface UseLiquidGlassMapsOptions {
   zoom?: number;
   /** Distorsión esférica inward [0..1] (default: 0) */
   inwardDistortion?: number;
+  /** Atenuación vertical del mapa de refracción de borde [0..1] */
+  rimVerticalScale?: number;
   /** Grosor del bisel exterior en px (default: 28) */
   bezelThickness?: number;
   /** Índice de refracción del vidrio [1.0..2.4] (default: 1.45) */
@@ -74,6 +76,7 @@ export function useLiquidGlassMaps(opts: UseLiquidGlassMapsOptions): LiquidGlass
     borderRadius,
     zoom = 1,
     inwardDistortion = 0,
+    rimVerticalScale = 1,
     bezelThickness = 28,
     ior = 1.45,
     distortion = 0.45,
@@ -127,6 +130,7 @@ export function useLiquidGlassMaps(opts: UseLiquidGlassMapsOptions): LiquidGlass
       refractionField,
       bezelPixelWidth: (bezelThickness / Math.min(width, height)) * Math.min(MAP_W, MAP_H),
       distortion,
+      verticalScale: rimVerticalScale,
       surfaceType: 'convex-circle',
       ior,
       thickness: bezelThickness,
@@ -165,7 +169,7 @@ export function useLiquidGlassMaps(opts: UseLiquidGlassMapsOptions): LiquidGlass
       rimScale: computedRimScale,
       padPercent,
     };
-  }, [MAP_W, MAP_H, mapBR, zoom, inwardDistortion, bezelThickness, ior, distortion, specularOpacity, specularAngle, width, height]);
+  }, [MAP_W, MAP_H, mapBR, zoom, inwardDistortion, rimVerticalScale, bezelThickness, ior, distortion, specularOpacity, specularAngle, width, height]);
 
   return {
     filterId,

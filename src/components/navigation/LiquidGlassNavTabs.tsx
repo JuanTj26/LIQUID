@@ -7,11 +7,15 @@ import {
   generateSpecularMap,
 } from '../LiquidGlass/displacement';
 import { detectSvgBackdropSupport } from '../LiquidGlass/svgFilters';
+import type { EdgeRefractionMode } from '../ui/EdgeRefractionControl';
 
 export interface LiquidGlassNavTabsProps {
   items: string[];
   value: string;
   onChange: (item: string) => void;
+  edgeRefractionMode: EdgeRefractionMode;
+  specularOpacity: number;
+  saturation: number;
 }
 
 function rubberBandClamp(val: number, min: number, max: number, overscroll = 12): number {
@@ -30,6 +34,9 @@ export const LiquidGlassNavTabs: React.FC<LiquidGlassNavTabsProps> = ({
   items,
   value,
   onChange,
+  edgeRefractionMode,
+  specularOpacity,
+  saturation,
 }) => {
   const activeIndex = Math.max(0, items.indexOf(value));
 
@@ -52,6 +59,8 @@ export const LiquidGlassNavTabs: React.FC<LiquidGlassNavTabsProps> = ({
 
   const rawId = useId();
   const filterId = `lg-nav-bubble-${rawId.replace(/[^a-zA-Z0-9]/g, '')}`;
+  const edgeRefractionModeRef = useRef(edgeRefractionMode);
+  edgeRefractionModeRef.current = edgeRefractionMode;
   const [bubbleBaseSize, setBubbleBaseSize] = useState({ width: 96, height: 44 });
   const [supportsSvg, setSupportsSvg] = useState(false);
 
@@ -95,13 +104,14 @@ export const LiquidGlassNavTabs: React.FC<LiquidGlassNavTabsProps> = ({
       surfaceType: 'convex-squircle',
       ior: 1.46,
       thickness: 14,
+      verticalScale: edgeRefractionMode === 'absorb' ? 0.3 : 1,
     });
 
     const bSpec = generateSpecularMap({
       width: bW,
       height: bH,
       borderRadius: bBR,
-      opacity: 0.24,
+      opacity: specularOpacity,
       lightAngle: 315,
       saturation: 0,
       enableFresnel: true,
@@ -119,7 +129,7 @@ export const LiquidGlassNavTabs: React.FC<LiquidGlassNavTabsProps> = ({
       rimScale: rScale,
       padPx,
     };
-  }, [bubbleBaseSize.width, bubbleBaseSize.height]);
+  }, [bubbleBaseSize.width, bubbleBaseSize.height, edgeRefractionMode, specularOpacity]);
 
   const mapsRef = useRef(bubbleMaps);
   mapsRef.current = bubbleMaps;
@@ -289,7 +299,11 @@ export const LiquidGlassNavTabs: React.FC<LiquidGlassNavTabsProps> = ({
       bSpecImgRef.current?.setAttribute('height', hStr);
 
       bZoomDispRef.current?.setAttribute('scale', (bm.zoomScale * activeFactor).toFixed(2));
-      bRimDispRef.current?.setAttribute('scale', (bm.rimScale * activeFactor).toFixed(2));
+      const rimDirection = edgeRefractionModeRef.current === 'absorb' ? -1 : 1;
+      bRimDispRef.current?.setAttribute(
+        'scale',
+        (bm.rimScale * activeFactor * rimDirection).toFixed(2)
+      );
     }
 
     if (activeLayer) {
@@ -608,7 +622,7 @@ export const LiquidGlassNavTabs: React.FC<LiquidGlassNavTabsProps> = ({
               <feColorMatrix
                 in="distortedGraphic"
                 type="saturate"
-                values="1.15"
+                values={saturation.toFixed(2)}
                 result="saturated"
               />
               <feImage

@@ -58,6 +58,8 @@ export interface LiquidGlassSurfaceProps {
   lightPosition?: { x: number; y: number };
   /** Si true, amplifica el zoom scale (efecto de presión) */
   isPressed?: boolean;
+  /** Saturation multiplier for the glass refraction */
+  saturation?: number;
   /**
    * Activa el glow orbitante alrededor del borde.
    * Puedes pasar `true` para usar defaults o un objeto para personalizar.
@@ -95,6 +97,8 @@ export interface LiquidGlassSurfaceProps {
   };
   /** CSS class extra para el contenedor */
   className?: string;
+  /** Override styles for the glass layer */
+  glassStyle?: CSSProperties;
   /**
    * Estilos del contenedor exterior.
    * Aquí van position, left, top, transform, zIndex, cursor, etc.
@@ -123,9 +127,11 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   motionEnergy = 0,
   lightPosition = { x: 24, y: 14 },
   isPressed = false,
+  saturation = 1.08,
   orbitGlow = false,
   liquidInk = false,
   className,
+  glassStyle,
   style,
   children,
   containerRef,
@@ -259,6 +265,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       // Fallback CSS frosted glass
       : getGlassFallbackStyle()
     ),
+    ...glassStyle,
   };
 
   return (
@@ -274,6 +281,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
           specMapUrl={specMapUrl}
           zoomScale={zoomScale * (isPressed ? 2 : 1)}
           rimScale={rimScale}
+          saturation={saturation}
           padXPercent={padPercent}
           padYPercent={padPercent}
         />,

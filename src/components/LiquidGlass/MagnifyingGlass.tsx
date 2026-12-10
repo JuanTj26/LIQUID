@@ -41,6 +41,8 @@ export interface MagnifyingGlassProps {
   initialPosition?: { x: number; y: number };
   /** Opacidad del highlight especular [0..1] (default: 0.85) */
   specularOpacity?: number;
+  /** Saturación del color refractado (default: 1.08) */
+  saturation?: number;
   /** Distorsión del rim [0.1..3.0] (default: 0.45) */
   distortion?: number;
   /** Ángulo de luz especular en grados (default: 315) */
@@ -65,6 +67,7 @@ export const MagnifyingGlass: React.FC<MagnifyingGlassProps> = ({
   ior = 1.45,
   initialPosition,
   specularOpacity = 0.85,
+  saturation = 1.08,
   distortion = 0.45,
   specularAngle = 315,
   className = '',
@@ -324,6 +327,7 @@ export const MagnifyingGlass: React.FC<MagnifyingGlassProps> = ({
   const lensElement = (
     <LiquidGlassSurface
       maps={maps}
+      saturation={saturation}
       isDragging={isDragging}
       isHovered={isHovered}
       motionEnergy={motionEnergy}

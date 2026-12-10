@@ -173,6 +173,7 @@ export interface LiquidGlassMagnifierSvgDefsProps {
   specMapUrl?: string;
   zoomScale: number;
   rimScale: number;
+  saturation?: number;
   padXPercent?: number;
   padYPercent?: number;
 }
@@ -186,6 +187,7 @@ export const LiquidGlassMagnifierSvgDefs: React.FC<LiquidGlassMagnifierSvgDefsPr
   specMapUrl,
   zoomScale,
   rimScale,
+  saturation = 1.08,
   padXPercent = 10,
   padYPercent = 10,
 }) => {
@@ -263,7 +265,7 @@ export const LiquidGlassMagnifierSvgDefs: React.FC<LiquidGlassMagnifierSvgDefsPr
           <feColorMatrix
             in="distortedGraphic"
             type="saturate"
-            values="1.08"
+            values={saturation.toFixed(2)}
             result="saturated"
           />
           {/* 4. Optional specular highlight */}
