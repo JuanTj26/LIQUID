@@ -65,7 +65,7 @@ export const LiquidGlassSection: React.FC<{
 }) => {
   const [specularOpacity, setSpecularOpacity] = useState(0);
   const [saturation, setSaturation] = useState(1.08);
-  const [lensWidth, setLensWidth] = useState(280);
+  const [lensWidth, setLensWidth] = useState(0);
   const [distortion, setDistortion] = useState(0.1);
   const [zoom, setZoom] = useState(1.06);
   const [inwardDistortion, setInwardDistortion] = useState(0.4);
@@ -211,7 +211,7 @@ export const LiquidGlassSection: React.FC<{
             alt="Buzón rojo vintage"
             style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', pointerEvents: 'none' }}
           />
-          {showMagnifyingGlass && (
+          {showMagnifyingGlass && lensWidth > 0 && (
             <MagnifyingGlass
               fixed={true}
               width={lensWidth}
@@ -245,7 +245,7 @@ export const LiquidGlassSection: React.FC<{
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.44)' }}>Parametros</div>
-        <Slider label="Tamano de lente" value={lensWidth} min={180} max={420} step={10} onChange={setLensWidth} />
+        <Slider label="Tamano de lente" value={lensWidth} min={0} max={420} step={10} onChange={setLensWidth} />
         <Slider label="Opacidad especular" value={specularOpacity} min={0} max={1} step={0.01} onChange={setSpecularOpacity} />
         <Slider label="Saturacion" value={saturation} min={0} max={2.5} step={0.05} onChange={setSaturation} />
         <Slider label="Ampliacion" value={zoom} min={0} max={2} step={0.01} onChange={setZoom} />
