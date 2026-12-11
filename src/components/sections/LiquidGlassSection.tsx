@@ -19,8 +19,8 @@ function Slider({
   onChange: (v: number) => void;
 }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: '0.78rem', color: 'rgba(255,255,255,0.72)' }}>
-      <span style={{ width: 160, flexShrink: 0 }}>{label}</span>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'clamp(6px, 2vw, 12px)', fontSize: '0.78rem', color: 'rgba(255,255,255,0.72)' }}>
+      <span style={{ width: 'min(160px, 30vw)', flexShrink: 0 }}>{label}</span>
       <input
         type="range"
         min={min}
@@ -28,7 +28,7 @@ function Slider({
         step={step}
         value={value}
         onChange={(event) => onChange(Number(event.target.value))}
-        style={{ accentColor: accent, flex: 1, cursor: 'pointer' }}
+        style={{ accentColor: accent, flex: 1, minWidth: 0, cursor: 'pointer' }}
       />
       <span style={{ width: 48, textAlign: 'right', color: accent, fontVariantNumeric: 'tabular-nums' }}>
         {!Number.isInteger(value) ? value.toFixed(2) : value}
@@ -141,10 +141,41 @@ export const LiquidGlassSection: React.FC<{
     <section id="liquid-glass" style={{ display: 'flex', flexDirection: 'column', gap: 32, padding: '20px 0 64px' }}>
       <div style={{
         display: 'grid',
-        gridTemplateColumns: 'minmax(280px, 0.9fr) minmax(320px, 1.1fr)',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))',
         gap: 32,
         alignItems: 'center',
       }}>
+        <div style={{
+          position: 'relative',
+          height: 'clamp(280px, 45vw, 420px)',
+          borderRadius: 16,
+          overflow: 'hidden',
+          border: '1px solid rgba(255,255,255,0.10)',
+          background: '#121216',
+        }}>
+          <img
+            src="/red_vintage_mailbox.png"
+            alt="Buzón rojo vintage"
+            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', pointerEvents: 'none' }}
+          />
+          {showMagnifyingGlass && lensWidth > 0 && (
+            <MagnifyingGlass
+              fixed={true}
+              width={lensWidth}
+              height={Math.round(lensWidth * (180 / 280))}
+              borderRadius={9999}
+              zoom={zoom}
+              bezelThickness={22}
+              ior={1.45}
+              inwardDistortion={inwardDistortion}
+              specularOpacity={specularOpacity}
+              saturation={saturation}
+              distortion={distortion}
+              specularAngle={315}
+            />
+          )}
+        </div>
+
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           <div
             role="img"
@@ -197,41 +228,10 @@ export const LiquidGlassSection: React.FC<{
             </div>
           </div>
         </div>
-
-        <div style={{
-          position: 'relative',
-          height: 420,
-          borderRadius: 16,
-          overflow: 'hidden',
-          border: '1px solid rgba(255,255,255,0.10)',
-          background: '#121216',
-        }}>
-          <img
-            src="/red_vintage_mailbox.png"
-            alt="Buzón rojo vintage"
-            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', pointerEvents: 'none' }}
-          />
-          {showMagnifyingGlass && lensWidth > 0 && (
-            <MagnifyingGlass
-              fixed={true}
-              width={lensWidth}
-              height={Math.round(lensWidth * (180 / 280))}
-              borderRadius={9999}
-              zoom={zoom}
-              bezelThickness={22}
-              ior={1.45}
-              inwardDistortion={inwardDistortion}
-              specularOpacity={specularOpacity}
-              saturation={saturation}
-              distortion={distortion}
-              specularAngle={315}
-            />
-          )}
-        </div>
       </div>
 
       <div style={{
-        height: 340,
+        height: 'clamp(220px, 35vw, 340px)',
         overflow: 'hidden',
         borderRadius: 16,
         border: '1px solid rgba(255,255,255,0.10)',
