@@ -65,7 +65,7 @@ export const LiquidGlassSection: React.FC<{
 }) => {
   const [specularOpacity, setSpecularOpacity] = useState(0);
   const [saturation, setSaturation] = useState(1.08);
-  const [lensWidth, setLensWidth] = useState(0);
+  const [lensWidth, setLensWidth] = useState(160);
   const [distortion, setDistortion] = useState(0.1);
   const [zoom, setZoom] = useState(1.06);
   const [inwardDistortion, setInwardDistortion] = useState(0.4);
